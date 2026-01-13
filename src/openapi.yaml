@@ -1,0 +1,894 @@
+openapi: 3.0.3
+info:
+  title: CountCert API
+  description: |
+    CountCert is an OpenAPI platform for discovering and exploring concert/event data.
+    
+    ## Authentication
+    
+    The API supports two authentication methods:
+    
+    ### 1. Bearer Token (JWT)
+    For user session-based authentication. Obtain a token by logging in through `/api/v1/auth/login`.
+    
+    ```
+    Authorization: Bearer <your-jwt-token>
+    ```
+    
+    ### 2. API Key
+    For programmatic access. Create an API key from your dashboard.
+    
+    ```
+    X-API-Key: cc_your-api-key-here
+    ```
+    
+    ## Rate Limiting
+    
+    - Public endpoints: 100 requests per 15 minutes
+    - Authenticated endpoints: Based on your API key limit (default: 100 requests per window)
+    - Admin endpoints: 10 requests per minute for write operations
+    
+    ## Response Format
+    
+    All responses follow this structure:
+    
+    ```json
+    {
+      "success": true,
+      "data": { ... },
+      "message": "Optional message",
+      "meta": {
+        "page": 1,
+        "limit": 10,
+        "total": 100,
+        "totalPages": 10
+      }
+    }
+    ```
+    
+    Error responses:
+    
+    ```json
+    {
+      "success": false,
+      "error": {
+        "code": "ERROR_CODE",
+        "message": "Error description",
+        "details": { ... }
+      }
+    }
+    ```
+    
+  version: 1.0.0
+  contact:
+    name: CountCert Support
+    email: support@countcert.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3001/api/v1
+    description: Development server
+  - url: https://api.countcert.com/api/v1
+    description: Production server
+
+tags:
+  - name: Authentication
+    description: User authentication endpoints
+  - name: Concerts
+    description: Public concert data endpoints
+  - name: API Keys
+    description: API key management
+  - name: Admin
+    description: Administrative endpoints (Admin only)
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from login
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key for programmatic access
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        username:
+          type: string
+          example: "johndoe"
+        email:
+          type: string
+          format: email
+          example: "john@example.com"
+        role:
+          type: string
+          enum: [USER, ADMIN]
+          example: "USER"
+        isActive:
+          type: boolean
+          example: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Concert:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        name:
+          type: string
+          example: "ESPORTS WORLD CUP 2026"
+        description:
+          type: string
+          example: "The biggest esports event of the year"
+        location:
+          type: string
+          example: "Tokyo, Japan"
+        venue:
+          type: string
+          example: "Tokyo Arena"
+        date:
+          type: string
+          format: date-time
+        startTime:
+          type: string
+          example: "18:00"
+        endTime:
+          type: string
+          example: "23:00"
+        genre:
+          type: string
+          example: "Esports"
+        artist:
+          type: string
+          example: "Various Teams"
+        imageUrl:
+          type: string
+          format: uri
+        capacity:
+          type: integer
+          example: 50000
+        status:
+          type: string
+          enum: [upcoming, ongoing, completed, cancelled]
+          example: "upcoming"
+        isPublished:
+          type: boolean
+          example: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+          example: "cc_1234567890abcdef"
+        name:
+          type: string
+          example: "Production API Key"
+        description:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, REVOKED, EXPIRED]
+        lastUsedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        rateLimit:
+          type: integer
+          example: 100
+        requestCount:
+          type: integer
+          example: 42
+        createdAt:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: "VALIDATION_ERROR"
+            message:
+              type: string
+              example: "Validation failed"
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+
+    PaginatedResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items: {}
+        meta:
+          type: object
+          properties:
+            page:
+              type: integer
+              example: 1
+            limit:
+              type: integer
+              example: 10
+            total:
+              type: integer
+              example: 100
+            totalPages:
+              type: integer
+              example: 10
+
+paths:
+  /auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a new user
+      description: Create a new user account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - email
+                - password
+                - confirmPassword
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 30
+                  example: "johndoe"
+                email:
+                  type: string
+                  format: email
+                  example: "john@example.com"
+                password:
+                  type: string
+                  minLength: 6
+                  example: "securepassword123"
+                confirmPassword:
+                  type: string
+                  example: "securepassword123"
+      responses:
+        "201":
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        $ref: "#/components/schemas/User"
+                      accessToken:
+                        type: string
+                  message:
+                    type: string
+                    example: "Registration successful"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Email or username already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Login user
+      description: Authenticate user and receive JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - usernameOrEmail
+                - password
+              properties:
+                usernameOrEmail:
+                  type: string
+                  example: "john@example.com"
+                password:
+                  type: string
+                  example: "securepassword123"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        $ref: "#/components/schemas/User"
+                      accessToken:
+                        type: string
+                  message:
+                    type: string
+                    example: "Login successful"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /auth/logout:
+    post:
+      tags:
+        - Authentication
+      summary: Logout user
+      description: Clear authentication session
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: Logout successful
+        "401":
+          description: Unauthorized
+
+  /auth/profile:
+    get:
+      tags:
+        - Authentication
+      summary: Get current user profile
+      description: Retrieve the profile of the authenticated user
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: Profile retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+
+  /concerts:
+    get:
+      tags:
+        - Concerts
+      summary: List all concerts
+      description: |
+        Retrieve a paginated list of published concerts.
+        Supports filtering, searching, and sorting.
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+          description: Page number
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            maximum: 100
+          description: Items per page
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Search in name, description, artist, venue
+        - name: location
+          in: query
+          schema:
+            type: string
+          description: Filter by location
+        - name: genre
+          in: query
+          schema:
+            type: string
+          description: Filter by genre
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [upcoming, ongoing, completed, cancelled]
+          description: Filter by status
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Filter concerts after this date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Filter concerts before this date
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [name, date, location, createdAt]
+            default: date
+          description: Sort field
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+          description: Sort order
+      responses:
+        "200":
+          description: Concerts retrieved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Concert"
+              example:
+                success: true
+                data:
+                  - id: "550e8400-e29b-41d4-a716-446655440000"
+                    name: "ESPORTS WORLD CUP 2026"
+                    location: "Tokyo, Japan"
+                    venue: "Tokyo Arena"
+                    date: "2026-03-15T18:00:00Z"
+                    status: "upcoming"
+                meta:
+                  page: 1
+                  limit: 10
+                  total: 8
+                  totalPages: 1
+
+  /concerts/stats:
+    get:
+      tags:
+        - Concerts
+      summary: Get concert statistics
+      description: Retrieve statistics about concerts
+      responses:
+        "200":
+          description: Stats retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                      upcoming:
+                        type: integer
+                      ongoing:
+                        type: integer
+                      completed:
+                        type: integer
+                      cancelled:
+                        type: integer
+
+  /concerts/{id}:
+    get:
+      tags:
+        - Concerts
+      summary: Get concert by ID
+      description: Retrieve detailed information about a specific concert
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Concert ID
+      responses:
+        "200":
+          description: Concert retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/Concert"
+        "404":
+          description: Concert not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api-keys:
+    get:
+      tags:
+        - API Keys
+      summary: List API keys
+      description: Get all API keys for the authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: API keys retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ApiKey"
+        "401":
+          description: Unauthorized
+
+    post:
+      tags:
+        - API Keys
+      summary: Create API key
+      description: Create a new API key for programmatic access
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  example: "Production API Key"
+                description:
+                  type: string
+                  example: "API key for production environment"
+                expiresAt:
+                  type: string
+                  format: date-time
+                rateLimit:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  default: 100
+      responses:
+        "201":
+          description: API key created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/ApiKey"
+        "401":
+          description: Unauthorized
+
+  /api-keys/{id}/revoke:
+    put:
+      tags:
+        - API Keys
+      summary: Revoke API key
+      description: Revoke an API key to disable it
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: API key revoked
+        "401":
+          description: Unauthorized
+        "404":
+          description: API key not found
+
+  /admin/concerts:
+    get:
+      tags:
+        - Admin
+      summary: List all concerts (admin)
+      description: Get all concerts including unpublished ones
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Concerts retrieved
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden - Admin access required
+
+    post:
+      tags:
+        - Admin
+      summary: Create concert
+      description: Create a new concert
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - location
+                - date
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                location:
+                  type: string
+                venue:
+                  type: string
+                date:
+                  type: string
+                  format: date-time
+                startTime:
+                  type: string
+                endTime:
+                  type: string
+                genre:
+                  type: string
+                artist:
+                  type: string
+                imageUrl:
+                  type: string
+                  format: uri
+                capacity:
+                  type: integer
+                status:
+                  type: string
+                  enum: [upcoming, ongoing, completed, cancelled]
+                isPublished:
+                  type: boolean
+      responses:
+        "201":
+          description: Concert created
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+
+  /admin/concerts/{id}:
+    put:
+      tags:
+        - Admin
+      summary: Update concert
+      description: Update an existing concert
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                location:
+                  type: string
+                venue:
+                  type: string
+                date:
+                  type: string
+                  format: date-time
+                status:
+                  type: string
+                isPublished:
+                  type: boolean
+      responses:
+        "200":
+          description: Concert updated
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+        "404":
+          description: Concert not found
+
+    delete:
+      tags:
+        - Admin
+      summary: Delete concert
+      description: Soft delete a concert
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Concert deleted
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+        "404":
+          description: Concert not found
+
+  /admin/users:
+    get:
+      tags:
+        - Admin
+      summary: List all users
+      description: Get all users (admin only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [USER, ADMIN]
+      responses:
+        "200":
+          description: Users retrieved
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+
+  /admin/audit-logs:
+    get:
+      tags:
+        - Admin
+      summary: Get audit logs
+      description: Retrieve API usage audit logs
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: userId
+          in: query
+          schema:
+            type: string
+        - name: method
+          in: query
+          schema:
+            type: string
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Audit logs retrieved
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
