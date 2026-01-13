@@ -1,0 +1,159 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum ApiKeyStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  username      String    @unique
+  email         String    @unique
+  password      String
+  role          Role      @default(USER)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  apiKeys           ApiKey[]
+  auditLogs         AuditLog[]
+  concerts          Concert[]         @relation("ConcertCreator")
+  apiKeyRequests    ApiKeyRequest[]   // Requests made by this user
+  processedRequests ApiKeyRequest[]   @relation("ProcessedRequests") // Requests processed by admin
+
+  @@index([email])
+  @@index([username])
+  @@index([role])
+  @@map("users")
+}
+
+model Concert {
+  id            String    @id @default(uuid())
+  name          String
+  description   String?   @db.Text
+  location      String
+  venue         String?
+  date          DateTime
+  startTime     String?
+  endTime       String?
+  genre         String?
+  artist        String?
+  imageUrl      String?
+  capacity      Int?
+  status        String    @default("upcoming") // upcoming, ongoing, completed, cancelled
+  isPublished   Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  createdById   String
+  createdBy     User      @relation("ConcertCreator", fields: [createdById], references: [id])
+
+  @@index([name])
+  @@index([location])
+  @@index([date])
+  @@index([status])
+  @@index([genre])
+  @@index([isPublished])
+  @@map("concerts")
+}
+
+model ApiKey {
+  id            String       @id @default(uuid())
+  key           String       @unique
+  name          String
+  description   String?
+  status        ApiKeyStatus @default(ACTIVE)
+  lastUsedAt    DateTime?
+  expiresAt     DateTime?
+  rateLimit     Int          @default(100) // requests per window
+  requestCount  Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  // Relations
+  userId        String
+  user          User         @relation(fields: [userId], references: [id])
+  auditLogs     AuditLog[]
+  apiKeyRequest ApiKeyRequest? // The request that led to this key
+
+  @@index([key])
+  @@index([userId])
+  @@index([status])
+  @@map("api_keys")
+}
+
+enum ApiKeyRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ApiKeyRequest {
+  id            String              @id @default(uuid())
+  name          String              // Requested key name
+  description   String?             @db.Text
+  reason        String              @db.Text // Why user needs the API key
+  status        ApiKeyRequestStatus @default(PENDING)
+  adminNote     String?             @db.Text // Admin's response note
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  processedAt   DateTime?           // When request was approved/rejected
+
+  // Relations
+  userId        String
+  user          User                @relation(fields: [userId], references: [id])
+  processedById String?
+  processedBy   User?               @relation("ProcessedRequests", fields: [processedById], references: [id])
+  apiKeyId      String?             @unique // If approved, link to created API key
+  apiKey        ApiKey?             @relation(fields: [apiKeyId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("api_key_requests")
+}
+
+model AuditLog {
+  id            String    @id @default(uuid())
+  action        String    // e.g., "GET /api/v1/concerts", "POST /api/v1/admin/concerts"
+  method        String    // HTTP method
+  endpoint      String
+  statusCode    Int
+  requestBody   String?   @db.Text
+  responseTime  Int       // in milliseconds
+  ipAddress     String?
+  userAgent     String?   @db.Text
+  createdAt     DateTime  @default(now())
+
+  // Relations
+  userId        String?
+  user          User?     @relation(fields: [userId], references: [id])
+  apiKeyId      String?
+  apiKey        ApiKey?   @relation(fields: [apiKeyId], references: [id])
+
+  @@index([action])
+  @@index([userId])
+  @@index([apiKeyId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
